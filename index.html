@@ -1,0 +1,96 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Network Backup System</title>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Arial;background:#f4f6f8;color:#17212b}
+header{background:#17212b;color:#fff;padding:22px 16px;text-align:center}main{max-width:720px;margin:auto;padding:15px}
+.card{background:#fff;border-radius:15px;padding:20px;margin:14px 0;box-shadow:0 2px 10px #d2d7dc}
+input,select,button{display:block;width:100%;padding:14px;margin:9px 0;border-radius:9px;border:1px solid #ccd2d8;font-size:16px;box-sizing:border-box}
+button{background:#2563eb;color:#fff;border:0;font-weight:700}.hidden{display:none!important}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat{background:#eef4ff;padding:15px;border-radius:10px}
+nav{position:fixed;bottom:0;left:0;right:0;background:white;border-top:1px solid #ddd;padding:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+nav button{font-size:12px;padding:11px 4px;margin:0}.ok{background:#e9f8ee;padding:14px;border-radius:9px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}
+@media(max-width:500px){.grid{grid-template-columns:1fr 1fr}main{padding-bottom:85px}}
+</style></head>
+<body>
+<header><h1>Network Backup System</h1><div>HND Project Prototype</div></header>
+<main>
+<div id="login" class="card">
+<h2>Admin Login</h2>
+<input id="username" autocomplete="username" placeholder="Username">
+<input id="password" type="password" autocomplete="current-password" placeholder="Password">
+<button type="button" id="loginBtn">Login</button>
+<p id="msg"></p><small>Username: admin &nbsp; Password: admin123</small>
+</div>
+
+<div id="system" class="hidden">
+<section id="dash" class="page">
+<h2>Dashboard</h2><div class="grid">
+<div class="stat"><b id="jobs">0</b><br>Backup Tests</div>
+<div class="stat"><b id="total">0 MB</b><br>Data Processed</div>
+<div class="stat"><b id="rate">0%</b><br>Success Rate</div>
+<div class="stat"><b id="last">None</b><br>Last Method</div>
+</div>
+<div class="card"><h3>System Purpose</h3><p>Evaluate backup efficiency using data volume, estimated backup time and throughput.</p></div>
+</section>
+
+<section id="backup" class="page hidden"><div class="card">
+<h2>Backup Evaluation</h2>
+<label>Test data size (MB)</label><input id="mb" type="number" value="100" min="1">
+<label>Backup method</label><select id="bm"><option>Full</option><option>Incremental</option><option>Differential</option></select>
+<label>Network speed (Mbps)</label><input id="net" type="number" value="20" min="1">
+<button type="button" id="run">Run Backup Test</button><div id="out"></div>
+</div></section>
+
+<section id="hist" class="page hidden"><div class="card"><h2>Backup History</h2>
+<table><thead><tr><th>Time</th><th>Method</th><th>MB</th><th>Seconds</th></tr></thead><tbody id="tbody"></tbody></table>
+<button type="button" id="clear">Clear History</button></div></section>
+
+<section id="report" class="page hidden"><div class="card"><h2>Performance Report</h2><div id="reportBody"></div>
+<button type="button" id="print">Print / Save as PDF</button></div></section>
+
+<nav><button type="button" data-page="dash">Dashboard</button><button type="button" data-page="backup">Backup</button><button type="button" data-page="hist">History</button><button type="button" data-page="report">Report</button></nav>
+</div>
+</main>
+<script>
+(function(){
+var logs=[];
+try{logs=JSON.parse(localStorage.getItem("nbLogs")||"[]")}catch(e){logs=[]}
+function $(id){return document.getElementById(id)}
+function save(){try{localStorage.setItem("nbLogs",JSON.stringify(logs))}catch(e){}}
+function refresh(){
+ $("jobs").textContent=logs.length;
+ var total=logs.reduce(function(s,x){return s+x.mb},0);
+ $("total").textContent=total.toFixed(2)+" MB";
+ $("rate").textContent=logs.length?"100%":"0%";
+ $("last").textContent=logs.length?logs[logs.length-1].method:"None";
+ $("tbody").innerHTML=logs.slice().reverse().map(function(x){return "<tr><td>"+x.time+"</td><td>"+x.method+"</td><td>"+x.mb+"</td><td>"+x.seconds+"</td></tr>"}).join("");
+ if(!logs.length){$("tbody").innerHTML="<tr><td colspan='4'>No tests recorded.</td></tr>"}
+ var groups={};
+ logs.forEach(function(x){if(!groups[x.method])groups[x.method]=[];groups[x.method].push(x)});
+ var r="";
+ Object.keys(groups).forEach(function(k){var a=groups[k],avg=a.reduce(function(s,x){return s+x.seconds},0)/a.length;r+="<p><b>"+k+"</b>: "+a.length+" test(s), average time "+avg.toFixed(2)+" seconds.</p>"});
+ $("reportBody").innerHTML=r||"<p>No tests recorded yet.</p>";
+}
+$("loginBtn").onclick=function(){
+ if($("username").value.trim()==="admin" && $("password").value==="admin123"){
+  $("login").classList.add("hidden");$("system").classList.remove("hidden");$("msg").textContent="";refresh();
+ }else{$("msg").textContent="Incorrect username or password."}
+};
+document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll(".page").forEach(function(p){p.classList.add("hidden")});
+ $(b.getAttribute("data-page")).classList.remove("hidden");refresh();
+}});
+$("run").onclick=function(){
+ var size=Math.max(1,Number($("mb").value)),speed=Math.max(1,Number($("net").value)),method=$("bm").value;
+ var factor=method==="Full"?1:(method==="Differential"?0.55:0.25),data=size*factor;
+ var seconds=(data*8/speed)+0.8;
+ var rec={time:new Date().toLocaleString(),method:method,mb:Number(data.toFixed(2)),seconds:Number(seconds.toFixed(2))};
+ logs.push(rec);save();refresh();
+ $("out").innerHTML="<div class='ok'><b>Test completed successfully.</b><br>Method: "+method+"<br>Data processed: "+rec.mb+" MB<br>Estimated time: "+rec.seconds+" seconds<br>Estimated throughput: "+(data/seconds).toFixed(2)+" MB/s</div>";
+};
+$("clear").onclick=function(){if(confirm("Clear all history?")){logs=[];save();refresh()}};
+$("print").onclick=function(){window.print()};
+})();
+</script></body></html>
